@@ -8,6 +8,8 @@
 #include <netinet/in.h>  /* struct sockaddr_in */
 #include <arpa/inet.h>   /* htons, inet_aton */
 
+#include <time.h>        /* time */
+
 #define N 10             /* taille de la grille : N x N */
 #define LG_MESSAGE 32    /* taille fixe de tous les messages échangés */
 
@@ -131,6 +133,55 @@ void marquer(char g[N][N], int ligne, int col) {
 }
 
 
+/* Place les bateaux au hasard, sans chevauchement. */
+void placer_bateaux(char g[N][N]) {
+    int tailles[] = {5, 4, 3, 3, 2};
+    init_grille(g);
+
+    for (int b = 0; b < 5; b++) {
+        int t = tailles[b];
+        int place = 0;
+        while (!place) {
+            int horiz = rand() % 2;
+            int l = rand() % (horiz ? N : N - t + 1);
+            int c = rand() % (horiz ? N - t + 1 : N);
+
+            int libre = 1;
+            for (int i = 0; i < t; i++)
+                if (g[l + (horiz ? 0 : i)][c + (horiz ? i : 0)] != '.')
+                    libre = 0;
+
+            if (libre) {
+                for (int i = 0; i < t; i++)
+                    g[l + (horiz ? 0 : i)][c + (horiz ? i : 0)] = 'B';
+                place = 1;
+            }
+        }
+    }
+}
+
+/* Tir adverse : 'X' = bateau touché, 'O' = dans l'eau. */
+void recevoir_tir(char g[N][N], int l, int c) {
+    if (g[l][c] == 'B') g[l][c] = 'X';
+    else if (g[l][c] == '.') g[l][c] = 'O';
+}
+
+/* Retourne 1 s'il ne reste plus aucune case de bateau intacte. */
+int tous_coules(char g[N][N]) {
+    for (int l = 0; l < N; l++)
+        for (int c = 0; c < N; c++)
+            if (g[l][c] == 'B') return 0;
+    return 1;
+}
+
+void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
+    printf("\n--- Mes bateaux ---");
+    afficher_grille(bateaux);
+    printf("--- Mes tirs ---");
+    afficher_grille(tirs);
+}
+
+
 /* =====================================================================
  * Programme principal
  * ===================================================================== */
@@ -147,7 +198,7 @@ int main(int argc, char *argv[]) {
     char maCase[LG_MESSAGE];                   /* case choisie par le joueur */
     char tirs[N][N];                           /* grille des tirs du joueur */
     int l, c;                                  /* coordonnées d'une case */
-    int nbTirs = 0;                            /* nombre de tirs du joueur */
+    char bateaux[N][N];                        /* grille des bateaux du joueur */
 
     /* L'IP et le port du serveur sont passés sur la ligne de commande.
      * Il faut 2 arguments, donc argc doit valoir au moins 3. */
@@ -201,48 +252,54 @@ int main(int argc, char *argv[]) {
     }
     printf("La partie commence !\n");
 
-    /* --- 2. Affichage de la grille de tir vide --- */
+    /* --- 2. Affichage de la grille --- */
+    srand(time(NULL) ^ getpid());
+    placer_bateaux(bateaux);
     init_grille(tirs);
-    afficher_grille(tirs);
+    afficher_jeu(bateaux, tirs);
 
     /* =================================================================
      * --- 3. Boucle de jeu (pas de fin de partie en V0) ---
      * ================================================================= */
     while (1) {
-        /* En V0 il n'y a pas de fin de partie : si les 100 cases ont été
-         * jouées, on repart d'une grille vide pour ne pas bloquer la saisie */
-        if (nbTirs == N * N) {
-            printf("Toutes les cases ont été jouées, nouvelle grille.\n");
-            init_grille(tirs);
-            nbTirs = 0;
-        }
-
-        /* a. Le joueur choisit une case */
+        /* a. Je tire */
         saisir_case(tirs, maCase, &l, &c);
-
-        /* b. Envoi de la case au serveur */
         if (envoyer(descripteurSocket, maCase) <= 0) {
             fprintf(stderr, "Impossible d'envoyer la case au serveur.\n");
             break;
         }
-
-        /* c. Mise à jour et affichage de la grille */
         marquer(tirs, l, c);
-        nbTirs++;
-        afficher_grille(tirs);
-        printf("Attente du tir du serveur...\n");
+        afficher_jeu(bateaux, tirs);
+        printf("Attente du serveur...\n");
 
-        /* d. Attente de la case jouée par le serveur */
-        int lus = recevoir(descripteurSocket, buffer);
-        if (lus == 0) {
-            printf("Le serveur s'est déconnecté.\n");
+        /* b. Réponse du serveur */
+        if (recevoir(descripteurSocket, buffer) <= 0) {
+            printf("Connexion perdue avec le serveur.\n");
             break;
         }
-        if (lus < 0) {
-            perror("recevoir");
+
+        if (strcmp(buffer, "1wins") == 0) {
+            printf("Tu as gagné !\n");
             break;
         }
-        printf("Le serveur a tiré en %s\n\n", buffer);
+
+        if (strncmp(buffer, "continue ", 9) != 0 ||
+            parse_case(buffer + 9, &l, &c) < 0) {
+            fprintf(stderr, "Message inattendu : \"%s\"\n", buffer);
+            break;
+        }
+
+        /* c. Tir du serveur sur mes bateaux */
+        printf("Le serveur a tiré en %s\n", buffer + 9);
+        recevoir_tir(bateaux, l, c);
+        afficher_jeu(bateaux, tirs);
+
+        /* d. Ai-je perdu ? */
+        if (tous_coules(bateaux)) {
+            envoyer(descripteurSocket, "2wins");
+            printf("Le serveur a gagné.\n");
+            break;
+        }
     }
 
     /* On ferme la ressource avant de quitter */

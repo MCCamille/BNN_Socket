@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>      /* exit, rand, srand */
 #include <unistd.h>      /* close */
-#include <string.h>      /* memset, strncpy, strlen */
+#include <string.h>      /* memset, strncpy, strlen, strcmp */
 #include <ctype.h>       /* toupper */
 #include <time.h>        /* time (pour srand) */
 #include <signal.h>      /* signal (pour ignorer SIGPIPE) */
@@ -113,21 +113,71 @@ void marquer(char g[N][N], int ligne, int col) {
     g[ligne][col] = 'X';
 }
 
+/* Place les bateaux au hasard, sans chevauchement. */
+void placer_bateaux(char g[N][N]) {
+    int tailles[] = {5, 4, 3, 3, 2};
+    init_grille(g);
+
+    for (int b = 0; b < 5; b++) {
+        int t = tailles[b];
+        int place = 0;
+        while (!place) {
+            int horiz = rand() % 2;
+            int l = rand() % (horiz ? N : N - t + 1);
+            int c = rand() % (horiz ? N - t + 1 : N);
+
+            int libre = 1;
+            for (int i = 0; i < t; i++)
+                if (g[l + (horiz ? 0 : i)][c + (horiz ? i : 0)] != '.')
+                    libre = 0;
+
+            if (libre) {
+                for (int i = 0; i < t; i++)
+                    g[l + (horiz ? 0 : i)][c + (horiz ? i : 0)] = 'B';
+                place = 1;
+            }
+        }
+    }
+}
+
+/* Tir adverse : 'X' = bateau touché, 'O' = dans l'eau. */
+void recevoir_tir(char g[N][N], int l, int c) {
+    if (g[l][c] == 'B') g[l][c] = 'X';
+    else if (g[l][c] == '.') g[l][c] = 'O';
+}
+
+/* Retourne 1 s'il ne reste plus aucune case de bateau intacte. */
+int tous_coules(char g[N][N]) {
+    for (int l = 0; l < N; l++)
+        for (int c = 0; c < N; c++)
+            if (g[l][c] == 'B') return 0;
+    return 1;
+}
+
+void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
+    printf("\n--- Mes bateaux ---");
+    afficher_grille(bateaux);
+    printf("--- Mes tirs ---");
+    afficher_grille(tirs);
+}
+
 
 /* =====================================================================
  * Programme principal
  * ===================================================================== */
 
-int main(int argc, char *argv[]) {
+int main(void) {
     int socketEcoute;                          /* socket d'attente des connexions */
     int socketDialogue;                        /* socket de dialogue avec un client */
     struct sockaddr_in pointDeRencontreLocal;
     struct sockaddr_in pointDeRencontreDistant;
     socklen_t longueurAdresse;
 
-    char messageRecu[LG_MESSAGE];              /* case reçue du client */
+    char messageRecu[LG_MESSAGE];              /* message reçu du client */
     char caseServeur[LG_MESSAGE];              /* case choisie par le serveur */
+    char reponse[LG_MESSAGE];                  /* "continue " + case */
     char tirs[N][N];                           /* grille des tirs du serveur */
+    char bateaux[N][N];                        /* grille des bateaux du serveur */
     int l, c;                                  /* coordonnées d'une case */
     int nbTirs;                                /* nombre de tirs du serveur */
 
@@ -135,8 +185,7 @@ int main(int argc, char *argv[]) {
      * tuerait le serveur (signal SIGPIPE). Là, send() renvoie juste -1. */
     signal(SIGPIPE, SIG_IGN);
 
-    /* Initialise le générateur aléatoire, sinon les tirs sont les mêmes à chaque lancement */
-    srand(time(NULL));
+    srand(time(NULL) ^ getpid());
 
     /* --- Création de la socket d'écoute --- */
     socketEcoute = socket(AF_INET, SOCK_STREAM, 0);
@@ -146,8 +195,7 @@ int main(int argc, char *argv[]) {
     }
     printf("Socket créée avec succès ! (%d)\n", socketEcoute);
 
-    /* Permet de relancer le serveur tout de suite après un Ctrl-C
-     * (évite l'erreur "bind: Address already in use") */
+    /* Permet de relancer le serveur tout de suite après un Ctrl-C */
     int opt = 1;
     setsockopt(socketEcoute, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
@@ -155,7 +203,7 @@ int main(int argc, char *argv[]) {
     longueurAdresse = sizeof(pointDeRencontreLocal);
     memset(&pointDeRencontreLocal, 0x00, longueurAdresse);
     pointDeRencontreLocal.sin_family = AF_INET;
-    pointDeRencontreLocal.sin_addr.s_addr = htonl(INADDR_ANY); /* toutes les interfaces */
+    pointDeRencontreLocal.sin_addr.s_addr = htonl(INADDR_ANY);
     pointDeRencontreLocal.sin_port = htons(PORT);
 
     if (bind(socketEcoute, (struct sockaddr *)&pointDeRencontreLocal, longueurAdresse) < 0) {
@@ -164,7 +212,7 @@ int main(int argc, char *argv[]) {
     }
     printf("Socket attachée avec succès au port %d !\n", PORT);
 
-    /* --- Mise en écoute (file d'attente de 5 connexions) --- */
+    /* --- Mise en écoute --- */
     if (listen(socketEcoute, 5) < 0) {
         perror("listen");
         exit(-3);
@@ -172,81 +220,95 @@ int main(int argc, char *argv[]) {
     printf("Socket placée en écoute passive ...\n");
 
     /* =================================================================
-     * Boucle externe : attente des clients. Un serveur ne quitte jamais.
+     * Boucle externe : attente des clients.
      * ================================================================= */
     while (1) {
         printf("\nAttente d'une demande de connexion (quitter avec Ctrl-C)\n");
 
-        /* accept() modifie longueurAdresse : on le réinitialise à chaque fois */
         longueurAdresse = sizeof(pointDeRencontreDistant);
         socketDialogue = accept(socketEcoute, (struct sockaddr *)&pointDeRencontreDistant,
-                                &longueurAdresse);           /* appel bloquant */
+                                &longueurAdresse);
         if (socketDialogue < 0) {
             perror("accept");
-            continue;                         /* on n'arrête pas le serveur */
+            continue;
         }
         printf("Client connecté : %s:%d\n",
                inet_ntoa(pointDeRencontreDistant.sin_addr),
                ntohs(pointDeRencontreDistant.sin_port));
 
-        /* Nouvelle partie : grille des tirs vide */
+        /* Nouvelle partie */
+        placer_bateaux(bateaux);
         init_grille(tirs);
         nbTirs = 0;
 
-        /* Le serveur annonce le début de la partie */
         if (envoyer(socketDialogue, "start") <= 0) {
             perror("envoi start");
             close(socketDialogue);
             continue;
         }
-        printf("Message \"start\" envoyé, la partie commence.\n");
+        printf("La partie commence.\n");
+        afficher_jeu(bateaux, tirs);
 
         /* =============================================================
-         * Boucle interne : la partie avec ce client
+         * Boucle interne : jusqu'à "1wins" ou "2wins"
          * ============================================================= */
         while (1) {
-            /* 1. Attente de la case jouée par le client */
+            /* 1. Attente du message du client */
             int lus = recevoir(socketDialogue, messageRecu);
             if (lus == 0) {
                 printf("Le client s'est déconnecté.\n");
-                break;                        /* retour à accept() */
+                break;
             }
             if (lus < 0) {
                 perror("recevoir");
                 break;
             }
 
-            /* On ne fait pas confiance au réseau : on vérifie la case reçue */
+            /* 2. Le client annonce que le serveur a gagné */
+            if (strcmp(messageRecu, "2wins") == 0) {
+                printf("Le serveur a gagné !\n");
+                break;
+            }
+
+            /* 3. Sinon c'est une case : tir sur les bateaux du serveur */
             if (parse_case(messageRecu, &l, &c) < 0) {
-                printf("Case reçue invalide : \"%s\", fin de la partie.\n", messageRecu);
+                printf("Message inattendu : \"%s\", fin de la partie.\n", messageRecu);
                 break;
             }
             printf("Le client a tiré en %s\n", messageRecu);
+            recevoir_tir(bateaux, l, c);
 
-            /* 2. En V0 il n'y a pas de fin de partie : si les 100 cases ont été
-             *    jouées, on repart d'une grille vide (sinon tirer_case boucle à l'infini) */
-            if (nbTirs == N * N) {
-                init_grille(tirs);
-                nbTirs = 0;
+            /* 4. Le serveur a-t-il perdu ? */
+            if (tous_coules(bateaux)) {
+                afficher_jeu(bateaux, tirs);
+                envoyer(socketDialogue, "1wins");
+                printf("Le client a gagné.\n");
+                break;
             }
 
-            /* 3. Le serveur choisit une case au hasard, la marque et l'envoie */
+            /* Sécurité : évite une boucle infinie dans tirer_case */
+            if (nbTirs == N * N) {
+                printf("Plus aucune case à jouer, fin de la partie.\n");
+                break;
+            }
+
+            /* 5. Le serveur tire et envoie "continue " + case */
             tirer_case(tirs, caseServeur, &l, &c);
             marquer(tirs, l, c);
             nbTirs++;
             printf("Le serveur tire en %s\n", caseServeur);
+            afficher_jeu(bateaux, tirs);
 
-            if (envoyer(socketDialogue, caseServeur) <= 0) {
+            snprintf(reponse, sizeof(reponse), "continue %.3s", caseServeur);
+            if (envoyer(socketDialogue, reponse) <= 0) {
                 printf("Impossible d'envoyer au client, fin de la partie.\n");
                 break;
             }
         }
 
-        /* Fin de la partie avec ce client : on libère sa socket */
         close(socketDialogue);
     }
 
-    /* Jamais atteint, mais on ferme proprement par principe */
     close(socketEcoute);
     return 0;
 }
