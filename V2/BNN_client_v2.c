@@ -199,6 +199,9 @@ int main(int argc, char *argv[]) {
     char tirs[N][N];                           /* grille des tirs du joueur */
     int l, c;                                  /* coordonnées d'une case */
     char bateaux[N][N];                        /* grille des bateaux du joueur */
+    int numJoueur;                             /* 1 ou 2, attribué par le serveur */
+    int monTour;                               /* 1 si c'est à moi de tirer */
+    char msgFin[LG_MESSAGE];                   /* "1wins" ou "2wins" */
 
     /* L'IP et le port du serveur sont passés sur la ligne de commande.
      * Il faut 2 arguments, donc argc doit valoir au moins 3. */
@@ -245,12 +248,18 @@ int main(int argc, char *argv[]) {
         close(descripteurSocket);
         exit(-3);
     }
-    if (strcmp(buffer, "start") != 0) {
-        fprintf(stderr, "Message inattendu : \"%s\" (\"start\" attendu).\n", buffer);
+    /* V2 : le serveur envoie "start 1" au premier client et "start 2" au second */
+    if (strcmp(buffer, "start 1") == 0) {
+        numJoueur = 1;
+    } else if (strcmp(buffer, "start 2") == 0) {
+        numJoueur = 2;
+    } else {
+        fprintf(stderr, "Message inattendu : \"%s\" (\"start 1\" ou \"start 2\" attendu).\n", buffer);
         close(descripteurSocket);
         exit(-4);
     }
-    printf("La partie commence !\n");
+    monTour = (numJoueur == 1);               /* le joueur 1 tire en premier */
+    printf("La partie commence ! Tu es le joueur %d.\n", numJoueur);
 
     /* --- 2. Affichage de la grille --- */
     srand(time(NULL) ^ getpid());
@@ -262,23 +271,27 @@ int main(int argc, char *argv[]) {
      * --- 3. Boucle de jeu (pas de fin de partie en V0) ---
      * ================================================================= */
     while (1) {
-        /* a. Je tire */
-        saisir_case(tirs, maCase, &l, &c);
-        if (envoyer(descripteurSocket, maCase) <= 0) {
-            fprintf(stderr, "Impossible d'envoyer la case au serveur.\n");
-            break;
+        /* a. Je tire (le joueur 2 saute cette étape au 1er tour : il attend le tir du joueur 1) */
+        if (monTour) {
+            saisir_case(tirs, maCase, &l, &c);
+            if (envoyer(descripteurSocket, maCase) <= 0) {
+                fprintf(stderr, "Impossible d'envoyer la case au serveur.\n");
+                break;
+            }
+            marquer(tirs, l, c);
+            afficher_jeu(bateaux, tirs);
         }
-        marquer(tirs, l, c);
-        afficher_jeu(bateaux, tirs);
-        printf("Attente du serveur...\n");
+        monTour = 1;
+        printf("Attente de l'adversaire...\n");
 
-        /* b. Réponse du serveur */
+        /* b. Message relayé par le serveur */
         if (recevoir(descripteurSocket, buffer) <= 0) {
             printf("Connexion perdue avec le serveur.\n");
             break;
         }
 
-        if (strcmp(buffer, "1wins") == 0) {
+        /* Seul le gagnant reçoit ce message : l'adversaire a tout coulé */
+        if (strcmp(buffer, "1wins") == 0 || strcmp(buffer, "2wins") == 0) {
             printf("Tu as gagné !\n");
             break;
         }
@@ -289,15 +302,16 @@ int main(int argc, char *argv[]) {
             break;
         }
 
-        /* c. Tir du serveur sur mes bateaux */
-        printf("Le serveur a tiré en %s\n", buffer + 9);
+        /* c. Tir de l'adversaire sur mes bateaux */
+        printf("L'adversaire a tiré en %s\n", buffer + 9);
         recevoir_tir(bateaux, l, c);
         afficher_jeu(bateaux, tirs);
 
-        /* d. Ai-je perdu ? */
+        /* d. Ai-je perdu ? J'annonce la victoire de l'autre joueur : "2wins" si je suis J1, "1wins" si je suis J2 */
         if (tous_coules(bateaux)) {
-            envoyer(descripteurSocket, "2wins");
-            printf("Le serveur a gagné.\n");
+            snprintf(msgFin, sizeof(msgFin), "%dwins", 3 - numJoueur);
+            envoyer(descripteurSocket, msgFin);
+            printf("Tu as perdu.\n");
             break;
         }
     }
