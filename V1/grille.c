@@ -12,27 +12,142 @@ void init_grille(char g[N][N]) {
             g[l][c] = '.';
 }
 
-/* Affiche un symbole selon le contenu de la case (couleurs ANSI). */
-static void afficher_case(char v) {
-    if (v >= 'a' && v <= 'e')      printf("\033[90m▒\033[0m ");   /* bateau : gris */
-    else if (v >= 'A' && v <= 'E') printf("\033[31mX\033[0m ");   /* touché : croix */
-    else if (v == 'X')             printf("\033[31mX\033[0m ");
-    else if (v == 'O')             printf("\033[34mO\033[0m ");   /* à l'eau : rond */
-    else if (v == '#')             printf("\033[41;97m#\033[0m ");/* coulé : fond rouge */
-    else                           printf(". ");
+/* Couleurs ANSI */
+#define TEXTE_GRIS  "\033[90m"
+#define TEXTE_ROUGE "\033[91;1m"
+#define TEXTE_BLEU  "\033[94;1m"
+#define BANNIERE    "\033[41;97;1m"                     /* fond rouge, texte blanc gras */
+#define RESET       "\033[0m"
+
+/* Chaque case fait 2 caractères de large sur 1 ligne. */
+#define LARGEUR_CASE 2
+#define LARGEUR_ETIQ 3                                   /* "10 " */
+#define LARGEUR_GRILLE (LARGEUR_ETIQ + N * LARGEUR_CASE)
+#define ECART "      "                                   /* espace entre les 2 grilles */
+
+/* Affiche un message bien visible (bandeau rouge) quand un bateau coule. */
+static void message_coule(const char *texte) {
+    printf("\n" BANNIERE "  %s  " RESET "\n\n", texte);
 }
 
-/* Affiche la grille : lettres des colonnes en haut, numéros de lignes à gauche. */
-void afficher_grille(char g[N][N]) {
-    printf("\n    A B C D E F G H I J\n");
+/* Identifiant du bateau (0..4) ou -1. */
+static int id_bateau(char v) {
+    if (v >= 'a' && v <= 'e') return v - 'a';
+    if (v >= 'A' && v <= 'E') return v - 'A';
+    return -1;
+}
+
+/* Vrai si le bateau de la case (l, c) est vertical : une case voisine
+ * (au-dessus ou en dessous) appartient au même bateau. */
+static int est_vertical(char g[N][N], int l, int c) {
+    char haut = (l > 0)     ? g[l - 1][c] : 0;
+    char bas  = (l < N - 1) ? g[l + 1][c] : 0;
+    int id = id_bateau(g[l][c]);
+    return (id_bateau(haut) == id || id_bateau(bas) == id);
+}
+
+/* Affiche la case (l, c).
+ * Un bateau est un trait gras gris : "━━" à l'horizontale, "┃" à la verticale
+ * (même épaisseur dans les deux sens, cases d'un même bateau collées).
+ * Un bateau touché ou coulé est une croix rouge : au coulé, la couleur ne
+ * change pas, un message est affiché à la place. */
+static void afficher_case(char g[N][N], int l, int c) {
+    char v = g[l][c];
+
+    if (v >= 'a' && v <= 'e') {                          /* bateau intact : trait gris */
+        if (est_vertical(g, l, c))
+            printf(TEXTE_GRIS "┃ " RESET);
+        else
+            printf(TEXTE_GRIS "━━" RESET);
+    }
+    else if ((v >= 'A' && v <= 'E') || v == 'X' || v == '#') {   /* touché / coulé : croix rouge */
+        printf(TEXTE_ROUGE "X " RESET);
+    }
+    else if (v == 'O') {                                 /* tir à l'eau : rond bleu */
+        printf(TEXTE_BLEU "● " RESET);
+    }
+    else {                                               /* case vide : point */
+        printf(TEXTE_GRIS ". " RESET);
+    }
+}
+
+/* Affiche un texte centré dans une zone de 'largeur' caractères */
+static void afficher_centre(const char *s, int largeur) {
+    int len = (int)strlen(s);
+    int gauche = (largeur - len) / 2;
+    int droite = largeur - len - gauche;
+    printf("%*s%s%*s", gauche, "", s, droite, "");
+}
+
+/* Affiche la ligne des lettres de colonnes d'une grille */
+static void afficher_lettres(void) {
+    printf("%*s", LARGEUR_ETIQ, "");
+    for (int c = 0; c < N; c++)
+        printf("%c ", 'A' + c);
+}
+
+/* Affiche une ligne (numéro + cases) d'une grille */
+static void afficher_ligne(char g[N][N], int l) {
+    printf("%2d ", l + 1);
+    for (int c = 0; c < N; c++)
+        afficher_case(g, l, c);
+}
+
+/* Affiche le titre général */
+static void afficher_titre(void) {
+    int total = 2 * LARGEUR_GRILLE + (int)strlen(ECART);
+    printf("\n");
+    afficher_centre("BATAILLE NAVALE", total);
+    printf("\n\n");
+}
+
+/* Affiche la légende */
+static void afficher_legende(void) {
+    printf("\n");
+    printf("  " TEXTE_GRIS "━━" RESET " bateau   ");
+    printf(TEXTE_ROUGE "X " RESET " touché   ");
+    printf(TEXTE_BLEU "● " RESET " à l'eau   ");
+    printf(TEXTE_GRIS ". " RESET " vide\n\n");
+}
+
+/* Affiche deux grilles côte à côte : bateaux (gauche) et tirs (droite). */
+void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
+    afficher_titre();
+
+    afficher_centre("BATEAUX", LARGEUR_GRILLE);
+    printf(ECART);
+    afficher_centre("TIRS", LARGEUR_GRILLE);
+    printf("\n\n");
+
+    afficher_lettres();
+    printf(ECART);
+    afficher_lettres();
+    printf("\n");
+
     for (int l = 0; l < N; l++) {
-        printf("%2d  ", l + 1);
-        for (int c = 0; c < N; c++)
-            afficher_case(g[l][c]);
+        afficher_ligne(bateaux, l);
+        printf(ECART);
+        afficher_ligne(tirs, l);
         printf("\n");
     }
-    printf("\n");
+
+    afficher_legende();
 }
+
+/* Affiche une seule grille (même style, sans lignes de séparation). */
+void afficher_grille(char g[N][N]) {
+    printf("\n");
+    afficher_centre("BATAILLE NAVALE", LARGEUR_GRILLE);
+    printf("\n\n");
+    afficher_lettres();
+    printf("\n");
+    for (int l = 0; l < N; l++) {
+        afficher_ligne(g, l);
+        printf("\n");
+    }
+    afficher_legende();
+}
+
 
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
@@ -120,6 +235,10 @@ void recevoir_tir(char g[N][N], int l, int c, char *res) {
     case_vers_texte(l1, c1, debut);
     case_vers_texte(l2, c2, fin);
     snprintf(res, LG_RES, "C %s %s", debut, fin);
+
+    char msg[80];
+    snprintf(msg, sizeof msg, "UN DE VOS BATEAUX A COULE (%s - %s)", debut, fin);
+    message_coule(msg);
 }
 
 /* Reporte sur ma grille de tirs le résultat de mon tir en (l, c).
@@ -140,7 +259,9 @@ int noter_resultat(char g[N][N], int l, int c, const char *res) {
         for (int i = l1; i <= l2; i++)
             for (int j = c1; j <= c2; j++)
                 g[i][j] = '#';
-        printf("*** TOUCHÉ COULÉ ! Bateau de %s à %s ***\n", debut, fin);
+        char msg[80];
+        snprintf(msg, sizeof msg, "TOUCHE COULE ! Bateau de %s a %s", debut, fin);
+        message_coule(msg);
     }
     return 0;
 }
@@ -151,13 +272,4 @@ int tous_coules(char g[N][N]) {
         for (int c = 0; c < N; c++)
             if (g[l][c] >= 'a' && g[l][c] <= 'e') return 0;
     return 1;
-}
-
-/* Affiche les deux grilles : bateaux puis tirs. */
-void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
-    printf("\n--- Mes bateaux ---");
-    afficher_grille(bateaux);
-    printf("--- Mes tirs ---");
-    afficher_grille(tirs);
-    printf("▒ bateau   X touché   O à l'eau   # coulé\n\n");
 }
