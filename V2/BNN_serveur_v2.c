@@ -1,25 +1,26 @@
 #include <stdio.h>
-#include <stdlib.h>      /* exit, strtol */
+#include <stdlib.h>      /* exit */
 #include <unistd.h>      /* close */
-#include <string.h>      /* memset, strncpy, strlen, strcmp */
-#include <ctype.h>       /* toupper */
+#include <string.h>      /* memset, strncpy, strcmp */
 #include <signal.h>      /* signal (pour ignorer SIGPIPE) */
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>  /* struct sockaddr_in */
 #include <arpa/inet.h>   /* htons, htonl, inet_ntoa */
 
+#include "grille.h"      /* N et parse_case */
+
 #define PORT 5000        /* port d'écoute du serveur */
-#define N 10             /* taille de la grille : N x N */
 #define LG_MESSAGE 32    /* taille fixe de tous les messages échangés */
 
+#define CODE_PARTIE "bataille42"      // à changer
+#define PREFIXE_RESEAU "10.209."      // ton réseau local
 
 /* =====================================================================
  * Fonctions réseau
  * ===================================================================== */
 
 /* Envoie exactement LG_MESSAGE octets : le message suivi de '\0'.
- * TCP peut n'envoyer qu'une partie des octets : on boucle jusqu'à tout envoyer.
  * Retourne le nombre d'octets envoyés, ou <= 0 en cas d'erreur. */
 int envoyer(int sock, const char *msg) {
     char buf[LG_MESSAGE];
@@ -35,8 +36,7 @@ int envoyer(int sock, const char *msg) {
     return total;
 }
 
-/* Reçoit exactement LG_MESSAGE octets dans buf (tableau de taille LG_MESSAGE).
- * TCP peut livrer un message en plusieurs morceaux : on boucle jusqu'à tout avoir.
+/* Reçoit exactement LG_MESSAGE octets dans buf.
  * Retourne 0 si l'autre côté a fermé la connexion, -1 en cas d'erreur. */
 int recevoir(int sock, char *buf) {
     int total = 0;
@@ -51,37 +51,12 @@ int recevoir(int sock, char *buf) {
 
 
 /* =====================================================================
- * Validation d'une case (le serveur arbitre vérifie ce que les clients envoient)
- * ===================================================================== */
-
-/* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
- * Retourne 0 si la case est valide, -1 sinon. */
-int parse_case(const char *s, int *ligne, int *col) {
-    if (s == NULL || strlen(s) < 2) return -1;
-
-    char lettre = toupper((unsigned char)s[0]);
-    if (lettre < 'A' || lettre > 'J') return -1;
-
-    char *fin;
-    long num = strtol(s + 1, &fin, 10);
-    if (fin == s + 1) return -1;                          /* pas de chiffre */
-    while (*fin == '\n' || *fin == '\r' || *fin == ' ') fin++;
-    if (*fin != '\0') return -1;                          /* caractères en trop */
-    if (num < 1 || num > N) return -1;
-
-    *col = lettre - 'A';
-    *ligne = (int)num - 1;
-    return 0;
-}
-
-
-/* =====================================================================
  * Programme principal
  * ===================================================================== */
 
 int main(void) {
     int socketEcoute;                          /* socket d'attente des connexions */
-    int socketJoueur[2];                       /* sockets de dialogue : [0] = joueur 1, [1] = joueur 2 */
+    int socketJoueur[2];                       /* [0] = joueur 1, [1] = joueur 2 */
     struct sockaddr_in pointDeRencontreLocal;
     struct sockaddr_in pointDeRencontreDistant;
     socklen_t longueurAdresse;
@@ -91,8 +66,7 @@ int main(void) {
     int l, c;                                  /* coordonnées d'une case */
     int courant;                               /* indice du joueur qui parle (0 ou 1) */
 
-    /* Sans cette ligne, un send() vers un client déjà déconnecté
-     * tuerait le serveur (signal SIGPIPE). Là, send() renvoie juste -1. */
+    /* Évite que send() vers un client déconnecté tue le serveur (SIGPIPE). */
     signal(SIGPIPE, SIG_IGN);
 
     /* --- Création de la socket d'écoute --- */
@@ -127,29 +101,67 @@ int main(void) {
     }
     printf("Socket placée en écoute passive ...\n");
 
-    /* =================================================================
-     * Boucle externe : une partie par tour de boucle, le serveur ne quitte jamais.
-     * ================================================================= */
+    /* Boucle externe : une partie par tour de boucle, le serveur ne quitte jamais. */
     while (1) {
 
-        /* --- Attente des 2 joueurs : le 1er connecté est J1, le 2e est J2 --- */
-        int nbJoueurs = 0;
-        while (nbJoueurs < 2) {
-            printf("\nAttente du joueur %d (quitter avec Ctrl-C)\n", nbJoueurs + 1);
+    int nbJoueurs = 0;
+    while (nbJoueurs < 2) {
+        printf("\nAttente du joueur %d (quitter avec Ctrl-C)\n", nbJoueurs + 1);
 
-            longueurAdresse = sizeof(pointDeRencontreDistant);
-            socketJoueur[nbJoueurs] = accept(socketEcoute,
-                                             (struct sockaddr *)&pointDeRencontreDistant,
-                                             &longueurAdresse);
-            if (socketJoueur[nbJoueurs] < 0) {
-                perror("accept");
-                continue;
-            }
-            printf("Joueur %d connecté : %s:%d\n", nbJoueurs + 1,
-                   inet_ntoa(pointDeRencontreDistant.sin_addr),
-                   ntohs(pointDeRencontreDistant.sin_port));
-            nbJoueurs++;
+        longueurAdresse = sizeof(pointDeRencontreDistant);
+        int sock = accept(socketEcoute,
+                          (struct sockaddr *)&pointDeRencontreDistant,
+                          &longueurAdresse);
+        if (sock < 0) {
+            perror("accept");
+            continue;
         }
+
+        char ip[INET_ADDRSTRLEN];
+        inet_ntop(AF_INET, &pointDeRencontreDistant.sin_addr, ip, sizeof(ip));
+
+        /* 1) Filtrage par réseau */
+        if (strncmp(ip, PREFIXE_RESEAU, strlen(PREFIXE_RESEAU)) != 0) {
+            printf("Connexion refusée (IP non autorisée) : %s\n", ip);
+            close(sock);
+            continue;
+        }
+
+        /* 2) Timeout : un client muet ne bloque pas le serveur (10 s) */
+        struct timeval tv = {10, 0};
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+        /* 3) Vérification du code de partie */
+        char buf[LG_MESSAGE];
+        int n = recevoir(sock, buf);        // timeout de 10 s déjà posé avant
+        if (n <= 0) {
+            printf("Pas de code reçu de %s, connexion fermée\n", ip);
+            close(sock);
+            continue;
+        }
+
+        char attendu[LG_MESSAGE];
+        snprintf(attendu, sizeof(attendu), "CODE %s", CODE_PARTIE);
+        if (strcmp(buf, attendu) != 0) {
+            printf("Mauvais code de %s, connexion fermée\n", ip);
+            envoyer(sock, "REFUSE");
+            close(sock);
+            continue;
+        }
+        envoyer(sock, "OK");
+
+        /* Joueur validé */
+        send(sock, "OK\n", 3, 0);
+
+        /* On retire le timeout de 10 s ou on met celui du jeu (ex. 60 s) */
+        struct timeval tvJeu = {60, 0};
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tvJeu, sizeof(tvJeu));
+
+        socketJoueur[nbJoueurs] = sock;
+        printf("Joueur %d connecté : %s:%d\n", nbJoueurs + 1, ip,
+               ntohs(pointDeRencontreDistant.sin_port));
+        nbJoueurs++;
+    }
 
         /* --- Envoi de "start" avec le numéro de joueur --- */
         if (envoyer(socketJoueur[0], "start 1") <= 0 ||
@@ -159,13 +171,13 @@ int main(void) {
             close(socketJoueur[1]);
             continue;
         }
+        struct timeval tv = {120, 0};   // 2 minutes par tour
+        setsockopt(socketJoueur[0], SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+        setsockopt(socketJoueur[1], SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
         printf("La partie commence.\n");
 
-        /* =============================================================
-         * Boucle interne : le serveur lit le joueur dont c'est le tour
-         * et relaie son message à l'autre, puis les rôles s'inversent.
-         * J1 commence.
-         * ============================================================= */
+        /* Boucle interne : le serveur lit le joueur dont c'est le tour
+         * et relaie son message à l'autre, puis les rôles s'inversent. J1 commence. */
         courant = 0;
         while (1) {
             int autre = 1 - courant;
