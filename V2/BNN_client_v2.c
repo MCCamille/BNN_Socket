@@ -133,20 +133,6 @@ int main(int argc, char *argv[]) {
         close(descripteurSocket);
         exit(-2);
     }
-     if (envoyer(descripteurSocket, "CODE bataille42") <= 0) {
-        printf("Impossible d'envoyer le code au serveur.\n");
-        close(descripteurSocket);
-        exit(EXIT_FAILURE);
-    }
-
-    char reponse[64];
-    int lus = recevoir(descripteurSocket, reponse);
-    if (lus <= 0 || strcmp(reponse, "OK") != 0) {
-        printf("Connexion refusée par le serveur.\n");
-        close(descripteurSocket);
-        exit(EXIT_FAILURE);
-    }
-    printf("Code accepté, en attente du début de la partie...\n");
     
     printf("Connexion au serveur %s:%d réussie !\n", ip_dest, port_dest);
     printf("En attente du début de la partie...\n");

@@ -13,7 +13,6 @@
 #define PORT 5000        /* port d'écoute du serveur */
 #define LG_MESSAGE 32    /* taille fixe de tous les messages échangés */
 
-#define CODE_PARTIE "bataille42"      // à changer
 #define PREFIXE_RESEAU "10.209."      // ton réseau local
 
 /* =====================================================================
@@ -131,28 +130,7 @@ int main(void) {
         struct timeval tv = {10, 0};
         setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-        /* 3) Vérification du code de partie */
-        char buf[LG_MESSAGE];
-        int n = recevoir(sock, buf);        // timeout de 10 s déjà posé avant
-        if (n <= 0) {
-            printf("Pas de code reçu de %s, connexion fermée\n", ip);
-            close(sock);
-            continue;
-        }
-
-        char attendu[LG_MESSAGE];
-        snprintf(attendu, sizeof(attendu), "CODE %s", CODE_PARTIE);
-        if (strcmp(buf, attendu) != 0) {
-            printf("Mauvais code de %s, connexion fermée\n", ip);
-            envoyer(sock, "REFUSE");
-            close(sock);
-            continue;
-        }
-        envoyer(sock, "OK");
-
-        /* Joueur validé */
-        send(sock, "OK\n", 3, 0);
-
+    
         /* On retire le timeout de 10 s ou on met celui du jeu (ex. 60 s) */
         struct timeval tvJeu = {60, 0};
         setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tvJeu, sizeof(tvJeu));
