@@ -102,6 +102,7 @@ void afficher_grille(char g[N][N]) {
     printf("\n");
 }
 
+
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
 int parse_case(const char *s, int *ligne, int *col) {

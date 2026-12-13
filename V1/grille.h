@@ -2,6 +2,7 @@
 #define GRILLE_H
 
 #define N 10             /* taille de la grille : N x N */
+#define LG_RES 16        /* taille du texte résultat d'un tir */
 
 /* Remplit la grille de '.' (case jamais jouée). */
 void init_grille(char g[N][N]);
@@ -16,14 +17,16 @@ int parse_case(const char *s, int *ligne, int *col);
 /* Inverse de parse_case : ligne=6, col=1 -> "B7". buf doit faire au moins 4 octets. */
 void case_vers_texte(int ligne, int col, char *buf);
 
-/* Marque une case comme jouée. */
-void marquer(char g[N][N], int ligne, int col);
-
 /* Place les bateaux au hasard, sans chevauchement. */
 void placer_bateaux(char g[N][N]);
 
-/* Tir adverse : 'X' = bateau touché, 'O' = dans l'eau. */
-void recevoir_tir(char g[N][N], int l, int c);
+/* Tir adverse sur mes bateaux. Écrit dans res (LG_RES octets) :
+ * "O" à l'eau, "X" touché, "C B7 B9" coulé (première et dernière case). */
+void recevoir_tir(char g[N][N], int l, int c, char *res);
+
+/* Reporte sur ma grille de tirs le résultat de mon tir en (l, c).
+ * Retourne 0 si le résultat est compris, -1 sinon. */
+int noter_resultat(char g[N][N], int l, int c, const char *res);
 
 /* Retourne 1 s'il ne reste plus aucune case de bateau intacte. */
 int tous_coules(char g[N][N]);
