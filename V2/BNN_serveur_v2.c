@@ -1,27 +1,25 @@
 #include <stdio.h>
-#include <stdlib.h>      /* exit, strtol */
+#include <stdlib.h>      /* exit */
 #include <unistd.h>      /* close */
-#include <string.h>      /* memset, strncpy, strlen, strcmp */
+#include <string.h>      /* memset, strncpy, strcmp, strncmp */
 #include <ctype.h>       /* toupper */
-#include <signal.h>      /* signal (pour ignorer SIGPIPE) */
+#include <signal.h>      /* signal (SIGPIPE) */
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>  /* struct sockaddr_in */
-#include <arpa/inet.h>   /* htons, htonl, inet_ntoa */
+#include <arpa/inet.h>   /* htons, htonl, inet_ntoa, ntohs */
 
 #define PORT 5000        /* port d'écoute du serveur */
-#define N 10             /* taille de la grille : N x N */
+#define N 10             /* taille de la grille (pour parse_case) */
 #define LG_MESSAGE 32    /* taille fixe de tous les messages échangés */
 
 
 /* =====================================================================
- * Fonctions réseau
+ *  Fonctions réseau
  * ===================================================================== */
 
-/* Envoie exactement LG_MESSAGE octets : le message suivi de '\0'.
- * TCP peut n'envoyer qu'une partie des octets : on boucle jusqu'à tout envoyer.
- * Retourne le nombre d'octets envoyés, ou <= 0 en cas d'erreur. */
-int envoyer(int sock, const char *msg) {
+/* Envoie exactement LG_MESSAGE octets (voir client pour le commentaire). */
+static int envoyer(int sock, const char *msg) {
     char buf[LG_MESSAGE];
     memset(buf, 0, LG_MESSAGE);
     strncpy(buf, msg, LG_MESSAGE - 1);
@@ -29,70 +27,67 @@ int envoyer(int sock, const char *msg) {
     int total = 0;
     while (total < LG_MESSAGE) {
         int n = send(sock, buf + total, LG_MESSAGE - total, 0);
-        if (n <= 0) return n;          /* erreur ou socket fermée */
+        if (n <= 0) return n;
         total += n;
     }
     return total;
 }
 
-/* Reçoit exactement LG_MESSAGE octets dans buf (tableau de taille LG_MESSAGE).
- * TCP peut livrer un message en plusieurs morceaux : on boucle jusqu'à tout avoir.
- * Retourne 0 si l'autre côté a fermé la connexion, -1 en cas d'erreur. */
-int recevoir(int sock, char *buf) {
+/* Reçoit exactement LG_MESSAGE octets (voir client pour le commentaire). */
+static int recevoir(int sock, char *buf) {
     int total = 0;
     while (total < LG_MESSAGE) {
         int n = recv(sock, buf + total, LG_MESSAGE - total, 0);
-        if (n <= 0) return n;          /* 0 = déconnexion, -1 = erreur */
+        if (n <= 0) return n;
         total += n;
     }
-    buf[LG_MESSAGE - 1] = '\0';        /* sécurité : chaîne toujours terminée */
+    buf[LG_MESSAGE - 1] = '\0';
     return total;
 }
 
 
 /* =====================================================================
- * Validation d'une case (le serveur arbitre vérifie ce que les clients envoient)
+ *  Validation du format d'une case (le serveur arbitre vérifie ce que les
+ *  clients lui envoient).  Implémentation locale volontairement simple,
+ *  identique à celle de grille.c : on n'inclut pas grille.h pour ne pas
+ *  trimballer tout le reste de l'API grille dans le serveur.
  * ===================================================================== */
-
-/* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
- * Retourne 0 si la case est valide, -1 sinon. */
-int parse_case(const char *s, int *ligne, int *col) {
+static int parse_case(const char *s, int *ligne, int *col) {
     if (s == NULL || strlen(s) < 2) return -1;
 
-    char lettre = toupper((unsigned char)s[0]);
+    char lettre = (char)toupper((unsigned char)s[0]);
     if (lettre < 'A' || lettre > 'J') return -1;
 
     char *fin;
     long num = strtol(s + 1, &fin, 10);
-    if (fin == s + 1) return -1;                          /* pas de chiffre */
+    if (fin == s + 1) return -1;
     while (*fin == '\n' || *fin == '\r' || *fin == ' ') fin++;
-    if (*fin != '\0') return -1;                          /* caractères en trop */
+    if (*fin != '\0') return -1;
     if (num < 1 || num > N) return -1;
 
-    *col = lettre - 'A';
+    *col   = (int)(lettre - 'A');
     *ligne = (int)num - 1;
     return 0;
 }
 
 
 /* =====================================================================
- * Programme principal
+ *  Programme principal
  * ===================================================================== */
-
 int main(void) {
-    int socketEcoute;                          /* socket d'attente des connexions */
-    int socketJoueur[2];                       /* sockets de dialogue : [0] = joueur 1, [1] = joueur 2 */
+    int socketEcoute;                       /* socket d'attente des connexions */
+    int socketJoueur[2];                    /* [0] = J1, [1] = J2 */
     struct sockaddr_in pointDeRencontreLocal;
     struct sockaddr_in pointDeRencontreDistant;
     socklen_t longueurAdresse;
 
-    char messageRecu[LG_MESSAGE];              /* message reçu du joueur dont c'est le tour */
-    char reponse[LG_MESSAGE];                  /* "continue " + case, relayé à l'autre joueur */
-    int l, c;                                  /* coordonnées d'une case */
-    int courant;                               /* indice du joueur qui parle (0 ou 1) */
+    char messageRecu[LG_MESSAGE];           /* message du joueur courant */
+    char reponse[LG_MESSAGE];               /* message à relayer à l'autre */
+    int  l, c;                              /* coordonnées décodées */
+    int  courant;                           /* indice du joueur qui parle (0/1) */
 
     /* Sans cette ligne, un send() vers un client déjà déconnecté
-     * tuerait le serveur (signal SIGPIPE). Là, send() renvoie juste -1. */
+     * tuerait le serveur (signal SIGPIPE).  Là, send() renvoie juste -1. */
     signal(SIGPIPE, SIG_IGN);
 
     /* --- Création de la socket d'écoute --- */
@@ -103,18 +98,19 @@ int main(void) {
     }
     printf("Socket créée avec succès ! (%d)\n", socketEcoute);
 
-    /* Permet de relancer le serveur tout de suite après un Ctrl-C */
+    /* Permet de relancer le serveur tout de suite après un Ctrl-C. */
     int opt = 1;
     setsockopt(socketEcoute, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
-    /* --- Attachement de la socket au port local --- */
+    /* --- Attachement au port local --- */
     longueurAdresse = sizeof(pointDeRencontreLocal);
     memset(&pointDeRencontreLocal, 0x00, longueurAdresse);
-    pointDeRencontreLocal.sin_family = AF_INET;
+    pointDeRencontreLocal.sin_family      = AF_INET;
     pointDeRencontreLocal.sin_addr.s_addr = htonl(INADDR_ANY);
-    pointDeRencontreLocal.sin_port = htons(PORT);
+    pointDeRencontreLocal.sin_port        = htons(PORT);
 
-    if (bind(socketEcoute, (struct sockaddr *)&pointDeRencontreLocal, longueurAdresse) < 0) {
+    if (bind(socketEcoute,
+             (struct sockaddr *)&pointDeRencontreLocal, longueurAdresse) < 0) {
         perror("bind");
         exit(-2);
     }
@@ -128,11 +124,11 @@ int main(void) {
     printf("Socket placée en écoute passive ...\n");
 
     /* =================================================================
-     * Boucle externe : une partie par tour de boucle, le serveur ne quitte jamais.
+     *  Boucle externe : une partie par tour, le serveur ne quitte jamais.
      * ================================================================= */
     while (1) {
 
-        /* --- Attente des 2 joueurs : le 1er connecté est J1, le 2e est J2 --- */
+        /* --- Attente des 2 joueurs --- */
         int nbJoueurs = 0;
         while (nbJoueurs < 2) {
             printf("\nAttente du joueur %d (quitter avec Ctrl-C)\n", nbJoueurs + 1);
@@ -162,18 +158,17 @@ int main(void) {
         printf("La partie commence.\n");
 
         /* =============================================================
-         * Boucle interne : le serveur lit le joueur dont c'est le tour
-         * et relaie son message à l'autre, puis les rôles s'inversent.
-         * J1 commence.
+         *  Boucle interne : alternance des tours.  J1 commence.
          * ============================================================= */
         courant = 0;
         while (1) {
             int autre = 1 - courant;
 
-            /* 1. Attente du message du joueur courant */
+            /* --- 1. Le joueur courant envoie sa case (ou "Xwins") --- */
             int lus = recevoir(socketJoueur[courant], messageRecu);
             if (lus == 0) {
-                printf("Le joueur %d s'est déconnecté, fin de la partie.\n", courant + 1);
+                printf("Le joueur %d s'est déconnecté, fin de la partie.\n",
+                       courant + 1);
                 break;
             }
             if (lus < 0) {
@@ -181,28 +176,61 @@ int main(void) {
                 break;
             }
 
-            /* 2. Le joueur courant annonce la victoire de l'autre : on le relaie au gagnant */
-            if (strcmp(messageRecu, "1wins") == 0 || strcmp(messageRecu, "2wins") == 0) {
+            /* Fin de partie : le joueur courant déclare l'autre gagnant. */
+            if (strcmp(messageRecu, "1wins") == 0 ||
+                strcmp(messageRecu, "2wins") == 0) {
                 printf("Fin de la partie : %s\n", messageRecu);
                 envoyer(socketJoueur[autre], messageRecu);
                 break;
             }
 
-            /* 3. Sinon c'est une case : on vérifie qu'elle est valide puis on la relaie */
+            /* Sinon c'est une case : on valide son format. */
             if (parse_case(messageRecu, &l, &c) < 0) {
-                printf("Message inattendu du joueur %d : \"%s\", fin de la partie.\n",
+                printf("Message inattendu du joueur %d : \"%s\", fin.\n",
                        courant + 1, messageRecu);
                 break;
             }
             printf("Le joueur %d tire en %s\n", courant + 1, messageRecu);
 
-            snprintf(reponse, sizeof(reponse), "continue %.3s", messageRecu);
+            /* On la relaie à l'autre sous la forme "continue <case>". */
+            snprintf(reponse, sizeof(reponse), "continue %s", messageRecu);
             if (envoyer(socketJoueur[autre], reponse) <= 0) {
-                printf("Impossible d'envoyer au joueur %d, fin de la partie.\n", autre + 1);
+                printf("Impossible d'envoyer au joueur %d, fin.\n", autre + 1);
                 break;
             }
 
-            /* 4. C'est maintenant à l'autre joueur de parler */
+            /* --- 2. L'autre joueur répond : "resultat R" ou "Xwins" --- */
+            lus = recevoir(socketJoueur[autre], messageRecu);
+            if (lus == 0) {
+                printf("Le joueur %d s'est déconnecté, fin de la partie.\n",
+                       autre + 1);
+                break;
+            }
+            if (lus < 0) {
+                perror("recevoir");
+                break;
+            }
+
+            /* Fin de partie : l'autre déclare le joueur courant gagnant. */
+            if (strcmp(messageRecu, "1wins") == 0 ||
+                strcmp(messageRecu, "2wins") == 0) {
+                printf("Fin de la partie : %s\n", messageRecu);
+                envoyer(socketJoueur[courant], messageRecu);
+                break;
+            }
+
+            /* Sinon c'est "resultat R" : on le relaie tel quel au tireur. */
+            if (strncmp(messageRecu, "resultat ", 9) != 0) {
+                printf("Message inattendu du joueur %d : \"%s\", fin.\n",
+                       autre + 1, messageRecu);
+                break;
+            }
+            if (envoyer(socketJoueur[courant], messageRecu) <= 0) {
+                printf("Impossible d'envoyer au joueur %d, fin.\n", courant + 1);
+                break;
+            }
+
+            /* --- 3. Inversion des rôles --- */
             courant = autre;
         }
 
@@ -210,6 +238,7 @@ int main(void) {
         close(socketJoueur[1]);
     }
 
+    /* Inaccessible : le serveur ne quitte jamais volontairement. */
     close(socketEcoute);
     return 0;
 }
