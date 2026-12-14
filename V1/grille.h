@@ -3,6 +3,7 @@
 
 #define N 10             /* taille de la grille : N x N */
 #define LG_RES 16        /* taille du texte résultat d'un tir */
+#define VIDE '.'       /* case jamais jouée */
 
 /* Remplit la grille de '.' (case jamais jouée). */
 void init_grille(char g[N][N]);
