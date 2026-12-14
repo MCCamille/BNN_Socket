@@ -26,7 +26,7 @@
 
 
 /* =====================================================================
- *  Fonctions réseau (identiques à la V2)
+ *  Fonctions réseau
  * ===================================================================== */
 
 /* Envoie exactement LG_MESSAGE octets : le message suivi de '\0'.
@@ -64,7 +64,7 @@ static int recevoir(int sock, char *buf) {
 
 /* =====================================================================
  *  Saisie d'une case valide (format "B7") et pas déjà jouée sur ma grille
- *  de tirs.  Remplit buf avec la case normalisée.  (identique à la V2)
+ *  de tirs.  Remplit buf avec la case normalisée.
  * ===================================================================== */
 static void saisir_case(char tirs[N][N], char *buf, int *ligne, int *col) {
     char saisie[32];
@@ -96,7 +96,7 @@ static void saisir_case(char tirs[N][N], char *buf, int *ligne, int *col) {
 
 
 /* =====================================================================
- *  Mode JOUEUR : boucle de jeu de la V2, sans changement
+ *  Mode JOUEUR
  * ===================================================================== */
 static void jouer(int sock, int numJoueur) {
     char buffer[LG_MESSAGE];                /* message reçu du serveur */
@@ -196,7 +196,7 @@ static void jouer(int sock, int numJoueur) {
 
 
 /* =====================================================================
- *  Mode SPECTATEUR (V3)
+ *  Mode SPECTATEUR
  * ===================================================================== */
 
 /* Applique un message "obs J case R" sur la grille de tirs du joueur J.

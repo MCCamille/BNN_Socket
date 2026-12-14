@@ -39,7 +39,7 @@
 
 
 /* =====================================================================
- *  Fonctions réseau (identiques à la V2)
+ *  Fonctions réseau
  * ===================================================================== */
 
 /* Envoie exactement LG_MESSAGE octets (voir client pour le commentaire). */
@@ -71,7 +71,7 @@ static int recevoir(int sock, char *buf) {
 
 
 /* =====================================================================
- *  Validation du format d'une case (identique à la V2)
+ *  Validation du format d'une case
  * ===================================================================== */
 static int parse_case(const char *s, int *ligne, int *col) {
     if (s == NULL || strlen(s) < 2) return -1;
@@ -93,7 +93,7 @@ static int parse_case(const char *s, int *ligne, int *col) {
 
 
 /* =====================================================================
- *  Gestion des spectateurs (V3)
+ *  Gestion des spectateurs
  * ===================================================================== */
 
 /* Envoie msg à tous les spectateurs.  Si un envoi échoue (spectateur
