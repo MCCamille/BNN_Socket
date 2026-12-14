@@ -232,10 +232,11 @@ int tous_coules(char g[N][N]) {
     return 1;
 }
 
-/* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
-void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
-    printf("\n%-*s" ECART "%s\n", LARGEUR, "     --- Mes bateaux ---",
-           "     --- Mes tirs ---");
+/* Affiche deux grilles côte à côte, chacune avec son titre.
+ * Utilisée par afficher_jeu (joueur) et afficher_spectateur (V3). */
+static void afficher_cote_a_cote(char g1[N][N], const char *titre1,
+                                 char g2[N][N], const char *titre2) {
+    printf("\n%-*s" ECART "%s\n", LARGEUR, titre1, titre2);
 
     afficher_entete();
     printf(ECART);
@@ -243,21 +244,34 @@ void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
     printf("\n");
 
     for (int l = 0; l < N; l++) {
-        afficher_trait(bateaux, l);
+        afficher_trait(g1, l);
         printf(ECART);
-        afficher_trait(tirs, l);
+        afficher_trait(g2, l);
         printf("\n");
 
-        afficher_ligne(bateaux, l);
+        afficher_ligne(g1, l);
         printf(ECART);
-        afficher_ligne(tirs, l);
+        afficher_ligne(g2, l);
         printf("\n");
     }
-    afficher_trait(bateaux, N);
+    afficher_trait(g1, N);
     printf(ECART);
-    afficher_trait(tirs, N);
+    afficher_trait(g2, N);
     printf("\n\n");
 
     printf(GRIS " " RESET " bateau   " ROUGE "X" RESET " touché/coulé   "
            BLEU "O" RESET " à l'eau\n\n");
+}
+
+/* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
+void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
+    afficher_cote_a_cote(bateaux, "     --- Mes bateaux ---",
+                         tirs,    "     --- Mes tirs ---");
+}
+
+/* V3 : affiche les grilles de tirs des deux joueurs côte à côte (vue du
+ * spectateur, qui ne connaît pas la position des bateaux). */
+void afficher_spectateur(char tirsJ1[N][N], char tirsJ2[N][N]) {
+    afficher_cote_a_cote(tirsJ1, "     --- Tirs du joueur 1 ---",
+                         tirsJ2, "     --- Tirs du joueur 2 ---");
 }
