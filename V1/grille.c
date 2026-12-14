@@ -1,6 +1,6 @@
-#include <stdio.h>       /* printf, sprintf */
+#include <stdio.h>       /* printf, sprintf, snprintf */
 #include <stdlib.h>      /* rand, strtol */
-#include <string.h>      /* strlen */
+#include <string.h>      /* strlen, strcmp, strcpy */
 #include <ctype.h>       /* toupper */
 #include "grille.h"
 
@@ -18,15 +18,16 @@ void init_grille(char g[N][N]) {
 #define BLEU   "\033[34m"        /* rond bleu : à l'eau */
 #define RESET  "\033[0m"
 
-/* Numéro du bateau (0 à 4) présent sur la case, intact ('a'..'e') ou touché ('A'..'E').
- * Retourne -1 s'il n'y a pas de bateau. */
+/* Numéro du bateau (0 à 4) présent sur la case, intact ('a'..'e') ou
+ * touché ('A'..'E').  Retourne -1 s'il n'y a pas de bateau. */
 static int id_bateau(char v) {
     if (v >= 'a' && v <= 'e') return v - 'a';
     if (v >= 'A' && v <= 'E') return v - 'A';
     return -1;
 }
 
-/* Retourne 1 si les deux cases contiennent le même bateau (pour prolonger la barre grise). */
+/* Retourne 1 si les deux cases contiennent le même bateau (pour prolonger
+ * la barre grise lors de l'affichage). */
 static int meme_bateau(char v1, char v2) {
     return id_bateau(v1) >= 0 && id_bateau(v1) == id_bateau(v2);
 }
@@ -36,14 +37,17 @@ static int meme_bateau(char v1, char v2) {
 static void afficher_case(char v) {
     const char *fond = (id_bateau(v) >= 0) ? GRIS : "";
 
-    if ((v >= 'A' && v <= 'E') || v == 'X') printf("%s " ROUGE "X" RESET "%s " RESET, fond, fond);
-    else if (v == 'O')                      printf(" " BLEU "O" RESET " ");
-    else                                    printf("%s   " RESET, fond);
+    if ((v >= 'A' && v <= 'E') || v == 'X')
+        printf("%s " ROUGE "X" RESET "%s " RESET, fond, fond);
+    else if (v == 'O')
+        printf(" " BLEU "O" RESET " ");
+    else
+        printf("%s   " RESET, fond);
 }
 
-/* Affiche le trait horizontal situé au-dessus de la ligne k (k = N : bas de la grille).
- * Entre deux cases d'un même bateau vertical, le trait est remplacé par du gris
- * pour que la barre soit continue. */
+/* Affiche le trait horizontal situé au-dessus de la ligne k (k = N : bas).
+ * Entre deux cases d'un même bateau vertical, le trait est remplacé par du
+ * gris pour que la barre soit continue. */
 static void afficher_trait(char g[N][N], int k) {
     const char *gauche  = (k == 0) ? "┌" : (k == N) ? "└" : "├";
     const char *milieu  = (k == 0) ? "┬" : (k == N) ? "┴" : "┼";
@@ -60,9 +64,8 @@ static void afficher_trait(char g[N][N], int k) {
     printf("%s", droite);
 }
 
-/* Affiche la ligne des lettres de colonnes (sans retour à la ligne).
- * Elle fait la même largeur que les autres lignes de la grille (LARGEUR caractères). */
-#define LARGEUR (4 + 4 * N + 1)  /* largeur visible d'une grille dans le terminal */
+/* Affiche la ligne des lettres de colonnes (sans retour à la ligne). */
+#define LARGEUR (4 + 4 * N + 1)   /* largeur visible d'une grille */
 #define ECART   "      "          /* espace entre les deux grilles côte à côte */
 static void afficher_entete(void) {
     printf("    ");
@@ -71,9 +74,8 @@ static void afficher_entete(void) {
     printf(" ");
 }
 
-/* Affiche la ligne de cases l (sans retour à la ligne).
- * Entre deux cases d'un même bateau horizontal, le trait vertical est remplacé
- * par du gris pour que la barre soit continue. */
+/* Affiche la ligne de cases l (sans retour à la ligne).  Entre deux cases
+ * d'un même bateau horizontal, le trait vertical est remplacé par du gris. */
 static void afficher_ligne(char g[N][N], int l) {
     printf("%3d ", l + 1);
     for (int c = 0; c < N; c++) {
@@ -86,9 +88,8 @@ static void afficher_ligne(char g[N][N], int l) {
     printf("│");
 }
 
-/* Affiche une grille seule : lettres des colonnes en haut, numéros de lignes à gauche. */
+/* Affiche une grille seule : entête + traits + lignes. */
 void afficher_grille(char g[N][N]) {
-    printf("\n");
     afficher_entete();
     printf("\n");
     for (int l = 0; l < N; l++) {
@@ -98,9 +99,8 @@ void afficher_grille(char g[N][N]) {
         printf("\n");
     }
     afficher_trait(g, N);
-    printf("\n\n");
+    printf("\n");
 }
-
 
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
@@ -122,9 +122,16 @@ int parse_case(const char *s, int *ligne, int *col) {
     return 0;
 }
 
-/* Inverse de parse_case : ligne=6, col=1 -> "B7". buf doit faire au moins 4 octets. */
+/* Inverse de parse_case : ligne=6, col=1 -> "B7". buf doit faire au moins
+ * 4 octets.  On utilise snprintf pour taire l'analyse statique de GCC
+ * (qui suppose, à tort, que `ligne` peut valoir INT_MAX). */
 void case_vers_texte(int ligne, int col, char *buf) {
-    sprintf(buf, "%c%d", 'A' + col, ligne + 1);
+    snprintf(buf, 4, "%c%d", 'A' + col, ligne + 1);
+}
+
+/* Marque une case comme jouée (résultat inconnu -> 'X'). */
+void marquer(char g[N][N], int ligne, int col) {
+    g[ligne][col] = 'X';
 }
 
 /* Place les bateaux au hasard, sans chevauchement. */
@@ -147,35 +154,37 @@ void placer_bateaux(char g[N][N]) {
 
             if (libre) {
                 for (int i = 0; i < t; i++)
-                    g[l + (horiz ? 0 : i)][c + (horiz ? i : 0)] = 'a' + b;          /* 'a' à 'e' : numéro du bateau */
+                    g[l + (horiz ? 0 : i)][c + (horiz ? i : 0)] = 'a' + b;
                 place = 1;
             }
         }
     }
 }
 
-/* Tir adverse sur mes bateaux. Écrit dans res (LG_RES octets) :
+/* Tir adverse sur mes bateaux.  Écrit dans res (LG_RES octets) :
  * "O" à l'eau, "X" touché, "C B7 B9" coulé (première et dernière case). */
 void recevoir_tir(char g[N][N], int l, int c, char *res) {
     char v = g[l][c];
 
     if (v < 'a' || v > 'e') {
+        /* Case sans bateau : on marque 'O' si elle était vierge. */
         if (v == '.') g[l][c] = 'O';
         strcpy(res, (g[l][c] == 'O') ? "O" : "X");
         return;
     }
 
-    g[l][c] = toupper((unsigned char)v);          /* case touchée */
+    /* Bateau touché : on passe la case en majuscule. */
+    g[l][c] = toupper((unsigned char)v);
 
-    for (int i = 0; i < N; i++)                   /* reste-t-il une case intacte ? */
+    /* Reste-t-il une case intacte de ce bateau ? */
+    for (int i = 0; i < N; i++)
         for (int j = 0; j < N; j++)
             if (g[i][j] == v) {
                 strcpy(res, "X");
                 return;
             }
 
-    /* Coulé : les cases restent en majuscule (croix rouges sur la barre grise),
-     * on retient seulement les extrémités du bateau pour le message "C ..." */
+    /* Coulé : on retient les extrémités du bateau pour le message. */
     int l1 = -1, c1 = -1, l2 = -1, c2 = -1;
     for (int i = 0; i < N; i++)
         for (int j = 0; j < N; j++)
@@ -222,11 +231,10 @@ int tous_coules(char g[N][N]) {
     return 1;
 }
 
-/* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite.
- * Chaque ligne du terminal contient la ligne de la grille de gauche, un écart,
- * puis la même ligne de la grille de droite. */
+/* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
 void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
-    printf("\n%-*s" ECART "%s\n", LARGEUR, "     --- Mes bateaux ---", "     --- Mes tirs ---");
+    printf("\n%-*s" ECART "%s\n", LARGEUR, "     --- Mes bateaux ---",
+           "     --- Mes tirs ---");
 
     afficher_entete();
     printf(ECART);
