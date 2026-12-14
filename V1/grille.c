@@ -101,20 +101,6 @@ void afficher_grille(char g[N][N]) {
     printf("\n\n");
 }
 
-/* Affiche une seule grille (même style, sans lignes de séparation). */
-void afficher_grille(char g[N][N]) {
-    printf("\n");
-    afficher_centre("BATAILLE NAVALE", LARGEUR_GRILLE);
-    printf("\n\n");
-    afficher_lettres();
-    printf("\n");
-    for (int l = 0; l < N; l++) {
-        afficher_ligne(g, l);
-        printf("\n");
-    }
-    afficher_legende();
-}
-
 
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
