@@ -216,7 +216,6 @@ int recevoir_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N])
         return 0;
     }
 
-    /* Sinon : "continue " suivi de la case (d'où message + 9)  */
     if (strncmp(message, "continue ", 9) != 0 || parse_case(message + 9, &ligne, &col) < 0) // Vérifie si le message commence par "continue " et parse la case
     {
         fprintf(stderr, "Message inattendu : \"%s\"\n", message);
