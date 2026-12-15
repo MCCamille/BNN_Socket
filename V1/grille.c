@@ -92,21 +92,6 @@ static void afficher_ligne(char g[N][N], int l) {
     printf("│");
 }
 
-/* Affiche une grille seule : entête + traits + lignes. */
-void afficher_grille(char g[N][N]) {
-    afficher_entete();
-    printf("\n");
-    for (int l = 0; l < N; l++) {
-        afficher_trait(g, l);
-        printf("\n");
-        afficher_ligne(g, l);
-        printf("\n");
-    }
-    afficher_trait(g, N);
-    printf("\n");
-}
-
-
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
 int parse_case(const char *s, int *ligne, int *col) {

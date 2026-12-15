@@ -190,8 +190,6 @@ int jouer_mon_tir(int sock, char bateaux[N][N], char tirs[N][N])
         fprintf(stderr, "Résultat du tir non reçu.\n");
         return 0;
     }
-
-    afficher_jeu(bateaux, tirs);
     return 1;
 }
 

@@ -8,9 +8,6 @@
 /* Remplit la grille de '.' (case jamais jouée). */
 void init_grille(char g[N][N]);
 
-/* Affiche la grille : lettres des colonnes en haut, numéros de lignes à gauche. */
-void afficher_grille(char g[N][N]);
-
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
 int parse_case(const char *s, int *ligne, int *col);
