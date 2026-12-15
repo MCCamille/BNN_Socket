@@ -71,6 +71,103 @@ static int parse_case(const char *s, int *ligne, int *col) {
 }
 
 
+
+/* =====================================================================
+ *  Déroulement d'une partie entre deux joueurs déjà connectés.
+ *  Exécutée dans un processus fils : une partie = un processus.
+ * ===================================================================== */
+static void jouer_partie(const int socketJoueur[2]) {
+    char messageRecu[LG_MESSAGE];           /* message du joueur courant */
+    char reponse[LG_MESSAGE];               /* message à relayer à l'autre */
+    int  l, c;                              /* coordonnées décodées */
+    int  courant = 0;                       /* J1 commence */
+    int  pid = (int)getpid();               /* identifie la partie dans les logs */
+
+    /* --- Envoi de "start" avec le numéro de joueur --- */
+    if (envoyer(socketJoueur[0], "start 1") <= 0 ||
+        envoyer(socketJoueur[1], "start 2") <= 0) {
+        printf("[partie %d] Impossible d'envoyer start, partie annulée.\n", pid);
+        return;
+    }
+    printf("[partie %d] La partie commence.\n", pid);
+
+    while (1) {
+        int autre = 1 - courant;
+
+        /* --- Le joueur courant envoie sa case (ou "Xwins") --- */
+        int lus = recevoir(socketJoueur[courant], messageRecu);
+
+        //Erreur le joueur courant s'est déconnecté
+        if (lus == 0) {
+            printf("[partie %d] Le joueur %d s'est déconnecté.\n", pid, courant + 1);
+            break;
+        }
+        //erreur dans la reception du message
+        if (lus < 0) {
+            perror("recevoir");
+            break;
+        }
+
+        /* Fin de partie : le joueur courant déclare l'autre gagnant. */
+        if (strcmp(messageRecu, "1wins") == 0 ||
+            strcmp(messageRecu, "2wins") == 0) {
+            printf("[partie %d] Fin de la partie : %s\n", pid, messageRecu);
+            envoyer(socketJoueur[autre], messageRecu);
+            break;
+        }
+
+        /* Sinon c'est une case : on valide son format. */
+        if (parse_case(messageRecu, &l, &c) < 0) {
+            printf("[partie %d] Message inattendu du joueur %d : \"%s\", fin.\n",
+                   pid, courant + 1, messageRecu);
+            break;
+        }
+        printf("[partie %d] Le joueur %d tire en %s\n", pid, courant + 1, messageRecu);
+
+        /* On la relaie à l'autre sous la forme "continue <case>". */
+        snprintf(reponse, sizeof(reponse), "continue %s", messageRecu);
+        if (envoyer(socketJoueur[autre], reponse) <= 0) {
+            printf("[partie %d] Impossible d'envoyer au joueur %d, fin.\n",
+                   pid, autre + 1);
+            break;
+        }
+
+        /* --- 2. L'autre joueur répond : "resultat R" ou "Xwins" --- */
+        lus = recevoir(socketJoueur[autre], messageRecu);
+        if (lus == 0) {
+            printf("[partie %d] Le joueur %d s'est déconnecté.\n", pid, autre + 1);
+            break;
+        }
+        if (lus < 0) {
+            perror("recevoir");
+            break;
+        }
+
+        /* Fin de partie : l'autre déclare le joueur courant gagnant. */
+        if (strcmp(messageRecu, "1wins") == 0 ||
+            strcmp(messageRecu, "2wins") == 0) {
+            printf("[partie %d] Fin de la partie : %s\n", pid, messageRecu);
+            envoyer(socketJoueur[courant], messageRecu);
+            break;
+        }
+
+        /* Sinon c'est "resultat R" : on le relaie tel quel au tireur. */
+        if (strncmp(messageRecu, "resultat ", 9) != 0) {
+            printf("[partie %d] Message inattendu du joueur %d : \"%s\", fin.\n",
+                   pid, autre + 1, messageRecu);
+            break;
+        }
+        if (envoyer(socketJoueur[courant], messageRecu) <= 0) {
+            printf("[partie %d] Impossible d'envoyer au joueur %d, fin.\n",
+                   pid, courant + 1);
+            break;
+        }
+
+        /* --- 3. Inversion des rôles --- */
+        courant = autre;
+    }
+}
+
 /* =====================================================================
  *  Programme principal
  * ===================================================================== */
@@ -81,14 +178,16 @@ int main(void) {
     struct sockaddr_in pointDeRencontreDistant;
     socklen_t longueurAdresse;
 
-    char messageRecu[LG_MESSAGE];           /* message du joueur courant */
-    char reponse[LG_MESSAGE];               /* message à relayer à l'autre */
-    int  l, c;                              /* coordonnées décodées */
-    int  courant;                           /* indice du joueur qui parle (0/1) */
+    /* Affichage ligne par ligne : évite qu'un fils hérite d'un tampon non
+     * vidé et l'affiche une seconde fois. */
+    setvbuf(stdout, NULL, _IOLBF, 0);
 
     /* Sans cette ligne, un send() vers un client déjà déconnecté
-     * tuerait le serveur (signal SIGPIPE).  Là, send() renvoie juste -1. */
+     * tuerait le processus (signal SIGPIPE).  Là, send() renvoie juste -1. */
     signal(SIGPIPE, SIG_IGN);
+
+    /* Les fils terminés sont nettoyés par le système : pas de zombies. */
+    signal(SIGCHLD, SIG_IGN);
 
     /* --- Création de la socket d'écoute --- */
     socketEcoute = socket(AF_INET, SOCK_STREAM, 0);
@@ -124,19 +223,17 @@ int main(void) {
     printf("Socket placée en écoute passive ...\n");
 
     /* =================================================================
-     *  Boucle externe : une partie par tour, le serveur ne quitte jamais.
+     *  Boucle du père : former des paires, puis déléguer chaque partie.
      * ================================================================= */
     while (1) {
 
-        /* --- Attente des 2 joueurs --- */
+        /* --- Attente de 2 joueurs --- */
         int nbJoueurs = 0;
         while (nbJoueurs < 2) {
             printf("\nAttente du joueur %d (quitter avec Ctrl-C)\n", nbJoueurs + 1);
 
             longueurAdresse = sizeof(pointDeRencontreDistant);
-            socketJoueur[nbJoueurs] = accept(socketEcoute,
-                                             (struct sockaddr *)&pointDeRencontreDistant,
-                                             &longueurAdresse);
+            socketJoueur[nbJoueurs] = accept(socketEcoute, (struct sockaddr *)&pointDeRencontreDistant, &longueurAdresse);
             if (socketJoueur[nbJoueurs] < 0) {
                 perror("accept");
                 continue;
@@ -147,93 +244,20 @@ int main(void) {
             nbJoueurs++;
         }
 
-        /* --- Envoi de "start" avec le numéro de joueur --- */
-        if (envoyer(socketJoueur[0], "start 1") <= 0 ||
-            envoyer(socketJoueur[1], "start 2") <= 0) {
-            printf("Impossible d'envoyer start, partie annulée.\n");
+        /* --- Un processus fils par partie --- */
+        pid_t pid = fork();
+        if (pid < 0) {
+            perror("fork");
+        } else if (pid == 0) {
+            close(socketEcoute);            /* le fils n'accepte personne */
+            jouer_partie(socketJoueur);
             close(socketJoueur[0]);
             close(socketJoueur[1]);
-            continue;
-        }
-        printf("La partie commence.\n");
-
-        /* =============================================================
-         *  Boucle interne : alternance des tours.  J1 commence.
-         * ============================================================= */
-        courant = 0;
-        while (1) {
-            int autre = 1 - courant;
-
-            /* --- 1. Le joueur courant envoie sa case (ou "Xwins") --- */
-            int lus = recevoir(socketJoueur[courant], messageRecu);
-            if (lus == 0) {
-                printf("Le joueur %d s'est déconnecté, fin de la partie.\n",
-                       courant + 1);
-                break;
-            }
-            if (lus < 0) {
-                perror("recevoir");
-                break;
-            }
-
-            /* Fin de partie : le joueur courant déclare l'autre gagnant. */
-            if (strcmp(messageRecu, "1wins") == 0 ||
-                strcmp(messageRecu, "2wins") == 0) {
-                printf("Fin de la partie : %s\n", messageRecu);
-                envoyer(socketJoueur[autre], messageRecu);
-                break;
-            }
-
-            /* Sinon c'est une case : on valide son format. */
-            if (parse_case(messageRecu, &l, &c) < 0) {
-                printf("Message inattendu du joueur %d : \"%s\", fin.\n",
-                       courant + 1, messageRecu);
-                break;
-            }
-            printf("Le joueur %d tire en %s\n", courant + 1, messageRecu);
-
-            /* On la relaie à l'autre sous la forme "continue <case>". */
-            snprintf(reponse, sizeof(reponse), "continue %s", messageRecu);
-            if (envoyer(socketJoueur[autre], reponse) <= 0) {
-                printf("Impossible d'envoyer au joueur %d, fin.\n", autre + 1);
-                break;
-            }
-
-            /* --- 2. L'autre joueur répond : "resultat R" ou "Xwins" --- */
-            lus = recevoir(socketJoueur[autre], messageRecu);
-            if (lus == 0) {
-                printf("Le joueur %d s'est déconnecté, fin de la partie.\n",
-                       autre + 1);
-                break;
-            }
-            if (lus < 0) {
-                perror("recevoir");
-                break;
-            }
-
-            /* Fin de partie : l'autre déclare le joueur courant gagnant. */
-            if (strcmp(messageRecu, "1wins") == 0 ||
-                strcmp(messageRecu, "2wins") == 0) {
-                printf("Fin de la partie : %s\n", messageRecu);
-                envoyer(socketJoueur[courant], messageRecu);
-                break;
-            }
-
-            /* Sinon c'est "resultat R" : on le relaie tel quel au tireur. */
-            if (strncmp(messageRecu, "resultat ", 9) != 0) {
-                printf("Message inattendu du joueur %d : \"%s\", fin.\n",
-                       autre + 1, messageRecu);
-                break;
-            }
-            if (envoyer(socketJoueur[courant], messageRecu) <= 0) {
-                printf("Impossible d'envoyer au joueur %d, fin.\n", courant + 1);
-                break;
-            }
-
-            /* --- 3. Inversion des rôles --- */
-            courant = autre;
+            exit(0);
         }
 
+        /* Le père ferme ses copies, sinon les connexions resteraient
+         * ouvertes après la fin de la partie. */
         close(socketJoueur[0]);
         close(socketJoueur[1]);
     }
