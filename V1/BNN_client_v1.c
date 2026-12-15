@@ -21,7 +21,7 @@
 #include <netinet/in.h> /* struct sockaddr_in */
 #include <arpa/inet.h>  /* htons, inet_aton */
 
-#include <time.h> /* time */
+#include <time.h> /* time pour le hasard */
 #include "grille.h"
 
 #define LG_MESSAGE 32 /* taille fixe de tous les messages échangés */
