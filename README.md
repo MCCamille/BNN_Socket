@@ -12,5 +12,7 @@ Commande pour executer le code :
 
 
 
-Pour connecter plusieurs ordinateurs meme temps sous windows + WSL (baisser le parefeu de l'oridanteur qui fait serveur au port) et les autres clients se connecte a l'adresse ip de l'ordinateur du serveur
+Pour connecter plusieurs ordinateurs meme temps sous windows + WSL (baisser le parefeu de l'oridanteur qui fait serveur au port) et les autres clients se connecte a l'adresse ip de l'ordinateur du serveurs
+
+Organigrammes réalisés avec draw.io
 
