@@ -45,4 +45,8 @@ int tous_coules(char g[N][N]);
 /* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
 void afficher_jeu(char bateaux[N][N], char tirs[N][N]);
 
+/* V3 : affiche côte à côte les grilles de tirs des joueurs 1 et 2
+ * (vue du spectateur). */
+void afficher_spectateur(char tirsJ1[N][N], char tirsJ2[N][N]);
+
 #endif

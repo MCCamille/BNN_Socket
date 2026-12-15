@@ -192,10 +192,13 @@ int main(int argc, char *argv[]) {
                 printf("Connexion perdue avec le serveur.\n");
                 break;
             }
-            /* Un "Xwins" à cet endroit signifierait que l'adversaire a
-             * déclaré forfait : improbable, mais on le gère quand même. */
+            /* "Xwins" ici : l'adversaire vient de perdre son dernier bateau
+             * et me déclare gagnant (X = mon numéro). */
             if (strcmp(buffer, "1wins") == 0 || strcmp(buffer, "2wins") == 0) {
-                printf("Partie terminée : %s\n", buffer);
+                if (buffer[0] - '0' == numJoueur)
+                    printf("Tu as gagné !\n");
+                else
+                    printf("Partie terminée : %s\n", buffer);
                 break;
             }
             if (strncmp(buffer, "resultat ", 9) != 0) {
@@ -219,7 +222,10 @@ int main(int argc, char *argv[]) {
             break;
         }
         if (strcmp(buffer, "1wins") == 0 || strcmp(buffer, "2wins") == 0) {
-            printf("Tu as perdu (%s).\n", buffer);
+            if (buffer[0] - '0' == numJoueur)
+                printf("Tu as gagné !\n");
+            else
+                printf("Tu as perdu (%s).\n", buffer);
             break;
         }
         if (strncmp(buffer, "continue ", 9) != 0 ||
@@ -233,7 +239,8 @@ int main(int argc, char *argv[]) {
         recevoir_tir(bateaux, l, c, res);
         afficher_jeu(bateaux, tirs);
 
-        /* --- d. Ai-je perdu ? --- */
+        /* --- d. Ai-je perdu ?  Si oui je déclare l'autre joueur gagnant ;
+         *      c'est lui qui verra "Tu as gagné !" en recevant "Xwins". --- */
         if (tous_coules(bateaux)) {
             snprintf(msgFin, sizeof(msgFin), "%dwins", 3 - numJoueur);
             envoyer(descripteurSocket, msgFin);
