@@ -9,3 +9,8 @@ gcc -Wall -Wextra BNN_client_v1.c grille.c -o clientV1
 Commande pour executer le code : 
 ./serveurV1
 ./clientV1
+
+
+
+Pour connecter plusieurs ordinateurs meme temps sous windows + WSL (baisser le parefeu de l'oridanteur qui fait serveur au port) et les autres clients se connecte a l'adresse ip de l'ordinateur du serveur
+
