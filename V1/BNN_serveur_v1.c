@@ -137,8 +137,7 @@ void tirer_case(char tirs[N][N], char *texte, int *ligne, int *col)
 
 /* Le client tire : on répond "res ...", et "1wins" s'il a tout coulé.
  * Retourne 1 si la partie continue, 0 si elle est finie. */
-int traiter_tir_client(int sock, const char *message,
-                       char bateaux[N][N], char tirs[N][N])
+int recevoir_tir_client(int sock, const char *message, char bateaux[N][N], char tirs[N][N])
 {
     char reponse[LG_MESSAGE];
     char resultat[LG_RES];
@@ -176,7 +175,7 @@ int traiter_tir_client(int sock, const char *message,
 /* Le serveur tire et envoie "continue " + la case.
  * ligne et col gardent la case visée, pour noter le résultat ensuite.
  * Retourne 1 si la partie continue, 0 si elle est finie. */
-int jouer_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N],int *ligne, int *col)
+int envoyer_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N],int *ligne, int *col)
 {
     char ma_case[LG_MESSAGE];
     char message[LG_MESSAGE];
@@ -248,7 +247,7 @@ void jouer_partie(int sock)
         else
         {
             /* C'est une case : le client tire, puis le serveur tire */
-            if (!traiter_tir_client(sock, message, bateaux, tirs))
+            if (!recevoir_tir_client(sock, message, bateaux, tirs))
                 return;
 
             /* Sécurité : évite une boucle infinie dans tirer_case */
@@ -258,7 +257,7 @@ void jouer_partie(int sock)
                 return;
             }
 
-            if (!jouer_tir_serveur(sock, bateaux, tirs, &ligne, &col))
+            if (!envoyer_tir_serveur(sock, bateaux, tirs, &ligne, &col))
                 return;
             nb_tirs++;
         }
@@ -274,7 +273,7 @@ int main(void)
     /* Évite que le serveur soit tué s'il écrit vers un client déconnecté */
     signal(SIGPIPE, SIG_IGN);
 
-    srand(time(NULL) ^ getpid());
+    srand(time(NULL) ^ getpid()); //génération de l'aléatoire pour le placement des bateaux
 
     int sock_ecoute = creer_socket_ecoute();
 

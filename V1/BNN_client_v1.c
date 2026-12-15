@@ -42,7 +42,7 @@ int envoyer(int sock, const char *msg)
     int total = 0;
     while (total < LG_MESSAGE)
     {
-        int n = send(sock, texte + total, LG_MESSAGE - total, 0);
+        int n = send(sock, texte + total, LG_MESSAGE - total, 0); // n est le nombre d'octets envoyés
         if (n <= 0)
             return n; /* erreur ou socket fermée */
         total += n;
@@ -168,7 +168,7 @@ void saisir_case(char g[N][N], char *texte, int *ligne, int *col)
 
 /* Mon tour : je tire, puis je lis le résultat.
  * Retourne 1 si tout va bien, 0 s'il faut arrêter la partie. */
-int jouer_mon_tir(int sock, char bateaux[N][N], char tirs[N][N])
+int envoyer_tir_client(int sock, char bateaux[N][N], char tirs[N][N])
 {
     char ma_case[LG_MESSAGE];
     char message[LG_MESSAGE];
@@ -197,7 +197,7 @@ int jouer_mon_tir(int sock, char bateaux[N][N], char tirs[N][N])
 
 /* Tour du serveur : soit il annonce ma victoire, soit il tire.
  * Retourne 1 si la partie continue, 0 si elle est finie. */
-int subir_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N])
+int recevoir_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N])
 {
     char message[LG_MESSAGE];
     char reponse[LG_MESSAGE];
@@ -289,9 +289,9 @@ int main(int argc, char *argv[])
     /* 4. Partie : mon tir, puis celui du serveur, jusqu'à la fin */
     while (1)
     {
-        if (!jouer_mon_tir(sock, bateaux, tirs))
+        if (!envoyer_tir_client(sock, bateaux, tirs))
             break;
-        if (!subir_tir_serveur(sock, bateaux, tirs))
+        if (!recevoir_tir_serveur(sock, bateaux, tirs))
             break;
     }
 

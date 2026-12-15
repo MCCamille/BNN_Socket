@@ -221,17 +221,10 @@ int tous_coules(char g[N][N]) {
     return 1;
 }
 
-<<<<<<< HEAD
 /* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
 void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
-    printf("\n%-*s" ECART "%s\n", LARGEUR, "--- Mes bateaux ---","--- Mes tirs ---");
-=======
-/* Affiche deux grilles côte à côte, chacune avec son titre.
- * Utilisée par afficher_jeu (joueur) et afficher_spectateur (V3). */
-static void afficher_cote_a_cote(char g1[N][N], const char *titre1,
-                                 char g2[N][N], const char *titre2) {
-    printf("\n%-*s" ECART "%s\n", LARGEUR, titre1, titre2);
->>>>>>> bd4c194a64f223abd5eaa2398192b02319b721a4
+    printf("\n%-*s" ECART "%s\n", LARGEUR, "     --- Mes bateaux ---",
+           "     --- Mes tirs ---");
 
     afficher_entete();
     printf(ECART);
@@ -239,33 +232,54 @@ static void afficher_cote_a_cote(char g1[N][N], const char *titre1,
     printf("\n");
 
     for (int l = 0; l < N; l++) {
-        afficher_trait(g1, l);
+        afficher_trait(bateaux, l);
         printf(ECART);
-        afficher_trait(g2, l);
+        afficher_trait(tirs, l);
         printf("\n");
 
-        afficher_ligne(g1, l);
+        afficher_ligne(bateaux, l);
         printf(ECART);
-        afficher_ligne(g2, l);
+        afficher_ligne(tirs, l);
         printf("\n");
     }
-    afficher_trait(g1, N);
+    afficher_trait(bateaux, N);
     printf(ECART);
-    afficher_trait(g2, N);
+    afficher_trait(tirs, N);
     printf("\n\n");
 
-    printf(GRIS " " RESET " bateau   " ROUGE "X" RESET " touché/coulé   " BLEU "O" RESET " à l'eau\n\n");
+    printf(GRIS " " RESET " bateau   " ROUGE "X" RESET " touché/coulé   "
+           BLEU "O" RESET " à l'eau\n\n");
 }
 
-/* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
-void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
-    afficher_cote_a_cote(bateaux, "     --- Mes bateaux ---",
-                         tirs,    "     --- Mes tirs ---");
-}
 
-/* V3 : affiche les grilles de tirs des deux joueurs côte à côte (vue du
- * spectateur, qui ne connaît pas la position des bateaux). */
+
+//Pour les spectateurs 
+
+/* Mode spectateur : affiche côte à côte les tirs du joueur 1 (à gauche)
+ * et ceux du joueur 2 (à droite). */
 void afficher_spectateur(char tirsJ1[N][N], char tirsJ2[N][N]) {
-    afficher_cote_a_cote(tirsJ1, "     --- Tirs du joueur 1 ---",
-                         tirsJ2, "     --- Tirs du joueur 2 ---");
+    printf("\n%-*s" ECART "%s\n", LARGEUR, "--- Tirs du joueur 1 ---","--- Tirs du joueur 2 ---");
+
+    afficher_entete();
+    printf(ECART);
+    afficher_entete();
+    printf("\n");
+
+    for (int l = 0; l < N; l++) {
+        afficher_trait(tirsJ1, l);
+        printf(ECART);
+        afficher_trait(tirsJ2, l);
+        printf("\n");
+
+        afficher_ligne(tirsJ1, l);
+        printf(ECART);
+        afficher_ligne(tirsJ2, l);
+        printf("\n");
+    }
+    afficher_trait(tirsJ1, N);
+    printf(ECART);
+    afficher_trait(tirsJ2, N);
+    printf("\n\n");
+
+    printf(ROUGE "X" RESET " touché/coulé   " BLEU "O" RESET " à l'eau\n\n");
 }
