@@ -176,15 +176,13 @@ int traiter_tir_client(int sock, const char *message,
 /* Le serveur tire et envoie "continue " + la case.
  * ligne et col gardent la case visée, pour noter le résultat ensuite.
  * Retourne 1 si la partie continue, 0 si elle est finie. */
-int jouer_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N],
-                      int *ligne, int *col)
+int jouer_tir_serveur(int sock, char bateaux[N][N], char tirs[N][N],int *ligne, int *col)
 {
     char ma_case[LG_MESSAGE];
     char message[LG_MESSAGE];
 
     tirer_case(tirs, ma_case, ligne, col);
     printf("Le serveur tire en %s\n", ma_case);
-    afficher_jeu(bateaux, tirs);
 
     snprintf(message, sizeof(message), "continue %.3s", ma_case);
     if (envoyer(sock, message) <= 0)

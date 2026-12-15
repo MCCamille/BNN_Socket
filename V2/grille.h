@@ -10,9 +10,6 @@
 /* Remplit la grille de '.' (case jamais jouée). */
 void init_grille(char g[N][N]);
 
-/* Affiche une grille seule (lettre des colonnes en haut, numéros de lignes
- * à gauche).  Surtout utile pour le debug ; en jeu on préfère afficher_jeu. */
-void afficher_grille(char g[N][N]);
 
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */

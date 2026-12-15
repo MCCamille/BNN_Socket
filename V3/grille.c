@@ -5,18 +5,24 @@
 #include "grille.h"
 
 
+/* Couleurs ANSI utilisées pour l'affichage */
+#define GRIS   "\033[47m"        /* fond gris clair : barre de bateau */
+#define ROUGE  "\033[31m"        /* croix rouge : touché ou coulé */
+#define BLEU   "\033[34m"        /* rond bleu : à l'eau */
+#define RESET  "\033[0m"
+
+
+#define LARGEUR (4 + 4 * N + 1)   /* largeur visible d'une grille */
+#define ECART   "      "          /* espace entre les deux grilles côte à côte */
+
+
+
 /* Remplit la grille de '.' (case jamais jouée). */
 void init_grille(char g[N][N]) {
     for (int l = 0; l < N; l++)
         for (int c = 0; c < N; c++)
             g[l][c] = '.';
 }
-
-/* Couleurs ANSI utilisées pour l'affichage */
-#define GRIS   "\033[47m"        /* fond gris clair : barre de bateau */
-#define ROUGE  "\033[31m"        /* croix rouge : touché ou coulé */
-#define BLEU   "\033[34m"        /* rond bleu : à l'eau */
-#define RESET  "\033[0m"
 
 /* Numéro du bateau (0 à 4) présent sur la case, intact ('a'..'e') ou
  * touché ('A'..'E').  Retourne -1 s'il n'y a pas de bateau. */
@@ -65,8 +71,6 @@ static void afficher_trait(char g[N][N], int k) {
 }
 
 /* Affiche la ligne des lettres de colonnes (sans retour à la ligne). */
-#define LARGEUR (4 + 4 * N + 1)   /* largeur visible d'une grille */
-#define ECART   "      "          /* espace entre les deux grilles côte à côte */
 static void afficher_entete(void) {
     printf("    ");
     for (int c = 0; c < N; c++)
@@ -87,21 +91,6 @@ static void afficher_ligne(char g[N][N], int l) {
     }
     printf("│");
 }
-
-/* Affiche une grille seule : entête + traits + lignes. */
-void afficher_grille(char g[N][N]) {
-    afficher_entete();
-    printf("\n");
-    for (int l = 0; l < N; l++) {
-        afficher_trait(g, l);
-        printf("\n");
-        afficher_ligne(g, l);
-        printf("\n");
-    }
-    afficher_trait(g, N);
-    printf("\n");
-}
-
 
 /* Convertit un texte en coordonnées : "B7" -> ligne=6, col=1.
  * Retourne 0 si la case est valide, -1 sinon. */
@@ -234,8 +223,7 @@ int tous_coules(char g[N][N]) {
 
 /* Affiche les deux grilles côte à côte : bateaux à gauche, tirs à droite. */
 void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
-    printf("\n%-*s" ECART "%s\n", LARGEUR, "     --- Mes bateaux ---",
-           "     --- Mes tirs ---");
+    printf("\n%-*s" ECART "%s\n", LARGEUR, "--- Mes bateaux ---","--- Mes tirs ---");
 
     afficher_entete();
     printf(ECART);
@@ -258,6 +246,5 @@ void afficher_jeu(char bateaux[N][N], char tirs[N][N]) {
     afficher_trait(tirs, N);
     printf("\n\n");
 
-    printf(GRIS " " RESET " bateau   " ROUGE "X" RESET " touché/coulé   "
-           BLEU "O" RESET " à l'eau\n\n");
+    printf(GRIS " " RESET " bateau   " ROUGE "X" RESET " touché/coulé   " BLEU "O" RESET " à l'eau\n\n");
 }
